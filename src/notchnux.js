@@ -4460,6 +4460,7 @@ export const NotchNux = GObject.registerClass({
                 break;
             case 'hideOnFullscreen':
             case 'stopRecButton':
+            case 'edgeWorkspaceSwitch':
                 this._onAninuxFeatureToggled(id);
                 break;
             case 'showPowerButton':

@@ -180,6 +180,7 @@ export const FEATURE_DEFS = [
     { id: 'lyricsOnline',      label: 'Look up lyrics online', description: 'Fetch timed lyrics for the playing song from lrclib.net (sends the song’s title, artist, album and length).', default: true },
     { id: 'hideOnFullscreen',  label: 'Hide on fullscreen',   description: 'Fade the notch out while a fullscreen or maximized window (or the overview) is on screen. Rest the pointer at the top centre to bring it back.', default: true },
     { id: 'stopRecButton',     label: 'Stop-recording button', description: 'While a screen recording runs and the top bar is hidden, show a red button next to the notch to stop it.', default: true },
+    { id: 'edgeWorkspaceSwitch', label: 'Switch workspace at the edge', description: 'In the overview, hold a dragged window against the left or right screen edge to move to the next workspace and drop it there.', default: true },
     { id: 'topScroll',         label: 'Scroll top edge to switch workspaces', description: 'Restore top-edge scroll-to-switch-workspace when the panel is hidden — scroll anywhere along the top of the screen to move between workspaces.', default: false }
 ];
 

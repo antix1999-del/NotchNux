@@ -11,6 +11,9 @@
 //   - Banners above the notch: GNOME's own banners (critical notifications…)
 //     are stacked above the notch and pushed just below it, otherwise the
 //     notch covers them and steals their clicks.
+//   - Edge switch in the overview: while dragging a window (or an app icon)
+//     in the overview, holding it against the left/right screen edge moves
+//     to the neighbouring workspace, so it can be dropped there.
 //
 // Other extensions can keep the notch visible while hidden-on-fullscreen by
 // setting `notch._externalHold = () => bool` (the robottino does this while
@@ -25,6 +28,10 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const FS_POLL_MS = 120;
 const BANNER_OFFSET = 54;
+const EDGE_POLL_MS = 50;
+const EDGE_ZONE_PX = 24;     // how close to the side edge counts as "against it"
+const EDGE_DWELL_MS = 450;   // hold time before the first switch
+const EDGE_REPEAT_MS = 900;  // hold time before each further switch
 
 const AninuxFeatures = {
     _initAninux() {
@@ -51,6 +58,14 @@ const AninuxFeatures = {
             this._recUpdate();
             this._bannerUpdate();
         });
+        this._edgePoll = 0;
+        let dragBegin = () => this._edgeDragBegin();
+        let dragEnd = () => this._edgeDragEnd();
+        for (let sig of ['window-drag-begin', 'item-drag-begin'])
+            this._fsConns.push([Main.overview, Main.overview.connect(sig, dragBegin)]);
+        for (let sig of ['window-drag-end', 'window-drag-cancelled', 'item-drag-end',
+            'item-drag-cancelled', 'hidden'])
+            this._fsConns.push([Main.overview, Main.overview.connect(sig, dragEnd)]);
         this._bannerMargin = Main.messageTray?._bannerBin?.translation_y ?? 0;
         this._bannerUpdate();
         this._recUpdate();
@@ -62,6 +77,7 @@ const AninuxFeatures = {
             try { obj.disconnect(id); } catch (e) {}
         }
         this._fsConns = null;
+        this._edgeDragEnd();
         this._fsRestore();
         if (this._recId) {
             Main.screenshotUI.disconnect(this._recId);
@@ -81,6 +97,65 @@ const AninuxFeatures = {
             this._fsUpdate();
         else if (id === 'stopRecButton')
             this._recUpdate();
+        else if (id === 'edgeWorkspaceSwitch' && !this._config.isFeatureEnabled(id))
+            this._edgeDragEnd();
+    },
+
+    // ------------------------------------------------------- overview edge switch
+
+    _edgeDragBegin() {
+        if (this._destroyed || !this._config.isFeatureEnabled('edgeWorkspaceSwitch'))
+            return;
+        this._edgeDragEnd();
+        this._edgeSide = 0;
+        this._edgeSince = 0;
+        this._edgeWait = EDGE_DWELL_MS;
+        this._edgePoll = GLib.timeout_add(GLib.PRIORITY_DEFAULT, EDGE_POLL_MS, () => {
+            if (this._destroyed || !Main.overview.visible) {
+                this._edgePoll = 0;
+                return GLib.SOURCE_REMOVE;
+            }
+            this._edgeTick();
+            return GLib.SOURCE_CONTINUE;
+        });
+    },
+
+    _edgeDragEnd() {
+        if (this._edgePoll) {
+            GLib.Source.remove(this._edgePoll);
+            this._edgePoll = 0;
+        }
+    },
+
+    _edgeTick() {
+        let [x, y] = global.get_pointer();
+        let mon = Main.layoutManager.monitors.find(m =>
+            x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height);
+        let side = 0;
+        if (mon) {
+            if (x <= mon.x + EDGE_ZONE_PX) side = -1;
+            else if (x >= mon.x + mon.width - 1 - EDGE_ZONE_PX) side = 1;
+        }
+        let now = GLib.get_monotonic_time() / 1000;
+        if (side !== this._edgeSide) {
+            // Entered (or left) an edge: restart the hold timer.
+            this._edgeSide = side;
+            this._edgeSince = now;
+            this._edgeWait = EDGE_DWELL_MS;
+            return;
+        }
+        if (!side || now - this._edgeSince < this._edgeWait)
+            return;
+        let wm = global.workspace_manager;
+        let ws = wm.get_active_workspace();
+        let rtl = Clutter.get_default_text_direction() === Clutter.TextDirection.RTL;
+        let dir = (side > 0) !== rtl ? Meta.MotionDirection.RIGHT : Meta.MotionDirection.LEFT;
+        let next = ws.get_neighbor(dir);
+        if (next && next !== ws)
+            next.activate(global.get_current_time());
+        // Keep holding to go one further.
+        this._edgeSince = now;
+        this._edgeWait = EDGE_REPEAT_MS;
     },
 
     // ---------------------------------------------------------------- fullscreen
