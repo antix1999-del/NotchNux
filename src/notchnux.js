@@ -3276,7 +3276,10 @@ export const NotchNux = GObject.registerClass({
     // new one closes the previous. Escape or a scrim click closes it.
     //
     // `onClose` (optional) runs on teardown so callers can stop discovery/scans.
-    _openScanOverlay({ title, onClose }) {
+    //
+    // `settingsPanel` (optional) adds a gear button that opens that page of
+    // GNOME Settings (e.g. 'wifi', 'bluetooth') and folds the notch away.
+    _openScanOverlay({ title, onClose, settingsPanel = null }) {
         this._closeScanOverlay();
 
         let overlay = new St.Widget({
@@ -3302,6 +3305,17 @@ export const NotchNux = GObject.registerClass({
         let header = new St.BoxLayout({ style_class: 'nook-scan-header', vertical: false, x_expand: true });
         header.add_child(new St.Label({ text: title, style_class: 'nook-scan-title',
             x_expand: true, y_align: Clutter.ActorAlign.CENTER }));
+        if (settingsPanel) {
+            let setBtn = new St.Button({ style_class: 'nook-scan-close nook-scan-settings', reactive: true,
+                can_focus: true, accessible_name: 'Impostazioni' });
+            setBtn.set_child(new St.Icon({ icon_name: 'emblem-system-symbolic', icon_size: 14 }));
+            setBtn.connect('clicked', () => {
+                this._closeScanOverlay();
+                this.collapse();
+                this._openControlCenter([settingsPanel]);
+            });
+            header.add_child(setBtn);
+        }
         let closeBtn = new St.Button({ style_class: 'nook-scan-close', reactive: true, can_focus: true });
         closeBtn.set_child(new St.Icon({ icon_name: 'window-close-symbolic', icon_size: 14 }));
         closeBtn.connect('clicked', () => this._closeScanOverlay(true));
@@ -3393,6 +3407,7 @@ export const NotchNux = GObject.registerClass({
         let ov = this._openScanOverlay({
             title: 'Bluetooth',
             onClose: () => this._system.stopBluetoothDiscovery(),
+            settingsPanel: 'bluetooth',
         });
         ov.setStatus('Scanning…');
 
@@ -3466,7 +3481,7 @@ export const NotchNux = GObject.registerClass({
     // timer. Secure APs reveal an inline password field; open APs connect on
     // tap. A saved profile for the SSID is reused rather than duplicated.
     _openWifiScanOverlay() {
-        let ov = this._openScanOverlay({ title: 'Wi-Fi' });
+        let ov = this._openScanOverlay({ title: 'Wi-Fi', settingsPanel: 'wifi' });
         ov.setStatus('Scanning…');
         this._system.requestWifiScan(() => {});
 
