@@ -6308,7 +6308,9 @@ export const NotchNux = GObject.registerClass({
             if (!this.isExpanded && !this._expandTimeoutId) {
                 this._expandTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 180, () => {
                     this._expandTimeoutId = null;
-                    if (this._pointerInside && !this.isExpanded && !this._anyOwnedMenuOpen())
+                    // Hovering a clickable alert waits for the click instead.
+                    if (this._pointerInside && !this.isExpanded && !this._anyOwnedMenuOpen() &&
+                        !this._clickableAlertShowing())
                         this.expand();
                     return GLib.SOURCE_REMOVE;
                 });
@@ -6354,11 +6356,17 @@ export const NotchNux = GObject.registerClass({
             this._openPillMenu();
             return Clutter.EVENT_STOP;
         }
-        if (event.get_button() === 1 && !this.isExpanded && !this._anyOwnedMenuOpen()) {
+        // A clickable alert handles its own click (on release).
+        if (event.get_button() === 1 && !this.isExpanded && !this._anyOwnedMenuOpen() &&
+            !this._clickableAlertShowing()) {
             this._untuckForExpand();
             this.expand();
         }
         return Clutter.EVENT_PROPAGATE;
+    }
+
+    _clickableAlertShowing() {
+        return !!(this._alertShowing && this._alerts.current?.onClick);
     }
 
     _onStageClicked(event) {

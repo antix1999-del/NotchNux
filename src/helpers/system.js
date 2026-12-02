@@ -108,6 +108,9 @@ export class SystemHelper {
         // (not for the first one found at start-up).
         this.onOutputChanged = null;
         this._outputKey = null;
+        // Selectable outputs (Gvc UI device ids), and a hook for the picker.
+        this._outputIds = new Set();
+        this.onOutputsChanged = null;
 
         // Mic/camera "in use" state, refreshed from PipeWire on the poll below.
         this._micInUse = false;
@@ -290,6 +293,7 @@ export class SystemHelper {
         this.onMicChanged = null;
         this.onPrivacyChanged = null;
         this.onOutputChanged = null;
+        this.onOutputsChanged = null;
         if (this._audioStream && this._portNotifyId) {
             this._audioStream.disconnect(this._portNotifyId);
             this._portNotifyId = 0;
@@ -517,7 +521,19 @@ export class SystemHelper {
                     this._updateSourceStream();
                 }
             }),
-            this._mixerControl.connect('default-sink-changed', () => this._updateAudioStream()),
+            this._mixerControl.connect('default-sink-changed', () => {
+                this._updateAudioStream();
+                this.onOutputsChanged?.();
+            }),
+            this._mixerControl.connect('output-added', (control, id) => {
+                this._outputIds.add(id);
+                this.onOutputsChanged?.();
+            }),
+            this._mixerControl.connect('output-removed', (control, id) => {
+                this._outputIds.delete(id);
+                this.onOutputsChanged?.();
+            }),
+            this._mixerControl.connect('active-output-update', () => this.onOutputsChanged?.()),
             this._mixerControl.connect('default-source-changed', () => this._updateSourceStream()),
         ];
 
@@ -655,6 +671,33 @@ export class SystemHelper {
         } catch (e) {
             logError('output change handler failed', e);
         }
+    }
+
+    // The outputs GNOME's own Quick Settings would offer, active one flagged.
+    getAudioOutputs() {
+        let mixer = this._mixerControl;
+        if (!mixer) return [];
+        let activeId = null;
+        try {
+            if (this._audioStream)
+                activeId = mixer.lookup_device_from_stream(this._audioStream)?.get_id() ?? null;
+        } catch (e) {
+            logError('Error finding the active audio output', e);
+        }
+        let outputs = [];
+        for (let id of this._outputIds) {
+            let device = mixer.lookup_output_id(id);
+            if (!device) continue;
+            outputs.push({ id, name: device.get_description() ?? '', origin: device.get_origin() ?? '',
+                gicon: device.get_gicon(), active: id === activeId });
+        }
+        return outputs;
+    }
+
+    setAudioOutput(id) {
+        let device = this._mixerControl?.lookup_output_id(id);
+        if (device)
+            this._mixerControl.change_output(device);
     }
 
     _readVolume() {

@@ -111,10 +111,18 @@ const TrayFeatures = {
             this._syncTraySliders();
         });
         ui.sliders.volume.btn.accessible_name = 'Mute';
+        let outputs = new St.Button({ style_class: 'nn-cc-slider-more', can_focus: true,
+            accessible_name: 'Choose audio output', y_align: Clutter.ActorAlign.CENTER });
+        outputs.set_child(new St.Icon({ icon_name: 'go-next-symbolic', icon_size: 12 }));
+        outputs.connect('clicked', () => this._openAudioOutputOverlay());
+        addPressFeedback(outputs, 0.88);
+        ui.sliders.volume.row.add_child(outputs);
         ui.sliders.bright = this._ccSlider(sliders, (this._system.getBrightness() ?? 0) / 100,
             v => this._system.setBrightness(Math.max(1, v)));
         ui.sliders.bright.icon.icon_name = 'display-brightness-symbolic';
         ui.sliders.bright.btn.reactive = false;
+        // Same width as the output button, so both sliders line up.
+        ui.sliders.bright.row.add_child(new St.Widget({ style_class: 'nn-cc-slider-more' }));
         panel.add_child(sliders);
 
         // ---- Row 3: devices + system ----
@@ -278,6 +286,57 @@ const TrayFeatures = {
             val.set_text(`${Math.round(v)}%`);
         };
         return item;
+    },
+
+    // Open the Control Center with the output picker on top (the volume
+    // pop-up in the pill leads here).
+    _openAudioOutputs() {
+        this._openTab('system');
+        if (!this.isExpanded)
+            this.expand();
+        this._openAudioOutputOverlay();
+    },
+
+    // List the audio outputs; tapping one makes it the default.
+    _openAudioOutputOverlay() {
+        let refresh = null;
+        let ov = this._openScanOverlay({
+            title: 'Audio Output',
+            onClose: () => {
+                if (this._system.onOutputsChanged === refresh)
+                    this._system.onOutputsChanged = null;
+            },
+        });
+        let lastSig = null;
+        refresh = () => {
+            if (this._destroyed || this._scanOverlay !== ov)
+                return;
+            let outputs = this._system.getAudioOutputs();
+            let sig = JSON.stringify(outputs.map(o => [o.id, o.name, o.origin, o.active]));
+            if (sig === lastSig)
+                return;
+            lastSig = sig;
+            ov.body.destroy_all_children();
+            if (outputs.length === 0)
+                ov.body.add_child(new St.Label({ text: 'No audio outputs', style_class: 'nook-scan-empty' }));
+            for (let o of outputs) {
+                let row = new St.Button({ style_class: 'nook-scan-row', reactive: true,
+                    can_focus: true, x_expand: true });
+                let inner = new St.BoxLayout({ x_expand: true });
+                inner.add_child(new St.Icon({ gicon: o.gicon, icon_size: 16,
+                    style_class: 'nook-scan-row-icon', y_align: Clutter.ActorAlign.CENTER }));
+                inner.add_child(label(o.origin ? `${o.name} – ${o.origin}` : o.name,
+                    'nook-scan-row-name', { x_expand: true }));
+                if (o.active)
+                    inner.add_child(new St.Icon({ icon_name: 'object-select-symbolic', icon_size: 14,
+                        style_class: 'nook-scan-row-lock', y_align: Clutter.ActorAlign.CENTER }));
+                row.set_child(inner);
+                row.connect('clicked', () => this._system.setAudioOutput(o.id));
+                ov.body.add_child(row);
+            }
+        };
+        this._system.onOutputsChanged = refresh;
+        refresh();
     },
 
     // A labelled usage bar. The fill is scaled, never resized, so a refresh

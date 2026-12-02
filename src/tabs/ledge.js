@@ -250,7 +250,10 @@ export const LedgeFeatures = {
         this._alertTrack.add_child(this._alertFill);
         this._alertValue = lbl('', 'nn-alert-value');
         this._alertValue.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
-        for (let a of [this._alertIconBin, this._alertTitle, spacer, this._alertTrack, this._alertValue])
+        // Shown on alerts that open something more when clicked.
+        this._alertMore = new St.Icon({ icon_name: 'go-next-symbolic', icon_size: 12,
+            style_class: 'nn-alert-more', y_align: Clutter.ActorAlign.CENTER, visible: false });
+        for (let a of [this._alertIconBin, this._alertTitle, spacer, this._alertTrack, this._alertValue, this._alertMore])
             bar.add_child(a);
         bar.connect('button-release-event', (a, e) => {
             if (e.get_button() !== 1)
@@ -265,7 +268,8 @@ export const LedgeFeatures = {
     },
 
     // Queue an alert. Fields: kind, icon (name) | gicon, title, value (text),
-    // level (0..1, shows a bar), color, ms, instant, onClick.
+    // level (0..1, shows a bar), color, ms, instant, onClick, more (chevron;
+    // such an alert also stays up while hovered).
     _pushAlert(alert) {
         if (this._destroyed || !this._alertBar)
             return;
@@ -312,6 +316,7 @@ export const LedgeFeatures = {
             this._alertFill.set_style(`background-color: ${color};`);
             this._alertFill.set_size(Math.round(w * f), 5);
         }
+        this._alertMore.visible = !!a.more;
         this._alertValue.set_text(a.value ?? '');
         this._alertValue.visible = !!a.value;
         this._alertValue.set_style(a.valueColor ? `color: ${a.valueColor};` : null);
@@ -345,6 +350,11 @@ export const LedgeFeatures = {
             return;
         this._alertTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, AlertQueue.durationOf(a), () => {
             this._alertTimerId = 0;
+            // Keep it under the pointer until it's clicked or left.
+            if (a.more && this._pointerIsOverWidget()) {
+                this._armAlertTimer();
+                return GLib.SOURCE_REMOVE;
+            }
             // Let a hovered alert be read; check again shortly.
             if (this._pointerIsOverWidget() && !a.instant) {
                 this._alertTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => {
@@ -487,9 +497,11 @@ export const LedgeFeatures = {
         } catch (e) {}
         let iconName = names[0] ?? '';
         let title = label || 'Level';
+        let isOutput = false;
         let color = '#ffffff';
         if (/audio-volume|audio-speakers|audio-headphones/.test(iconName)) {
             title = 'Volume';
+            isOutput = true;
         } else if (/keyboard-brightness/.test(iconName)) {
             title = 'Keyboard';
         } else if (/brightness/.test(iconName)) {
@@ -511,6 +523,8 @@ export const LedgeFeatures = {
             kind: 'level', instant: true, gicon: icon, title, color,
             level: hasLevel ? (muted ? 0 : level / max) : undefined,
             value,
+            more: isOutput,
+            onClick: isOutput ? () => this._openAudioOutputs() : undefined,
         });
         return true;
     },
