@@ -67,6 +67,7 @@ export class SystemHelper {
         // gets a populated WiFi row as soon as it becomes available.
         this._nmClient = null;
         this._nmSignalIds = [];
+        this._nmDeviceIds = new Map();
         this.onWifiChanged = null;
         try {
             NM.Client.new_async(this._cancellable, (obj, res) => {
@@ -80,6 +81,26 @@ export class SystemHelper {
                         this._nmSignalIds.push(this._nmClient.connect(`notify::${prop}`,
                             () => this._emitWifiChanged()));
                     }
+                    // Ethernet devices: their own state change tells when the
+                    // cable link is really up (active-connections changes
+                    // earlier, while it is still activating).
+                    let watchDevice = d => {
+                        if (d.get_device_type() !== NM.DeviceType.ETHERNET || this._nmDeviceIds.has(d))
+                            return;
+                        this._nmDeviceIds.set(d, d.connect('state-changed', () => this._emitWifiChanged()));
+                    };
+                    for (let d of this._nmClient.get_devices())
+                        watchDevice(d);
+                    this._nmSignalIds.push(this._nmClient.connect('device-added', (c, d) => {
+                        watchDevice(d);
+                        this._emitWifiChanged();
+                    }));
+                    this._nmSignalIds.push(this._nmClient.connect('device-removed', (c, d) => {
+                        let id = this._nmDeviceIds.get(d);
+                        if (id) { try { d.disconnect(id); } catch (e) { /* ignore */ } }
+                        this._nmDeviceIds.delete(d);
+                        this._emitWifiChanged();
+                    }));
                     this._emitWifiChanged();
                 } catch (e) {
                     logDebug('NetworkManager unavailable', e.message);
@@ -326,6 +347,10 @@ export class SystemHelper {
                 this._nmClient.disconnect(id);
             this._nmSignalIds = [];
         }
+        for (let [d, id] of this._nmDeviceIds ?? []) {
+            try { d.disconnect(id); } catch (e) { /* ignore */ }
+        }
+        this._nmDeviceIds?.clear();
         this._nmClient = null;
     }
 
@@ -876,6 +901,31 @@ export class SystemHelper {
                     info.ssid = NM.utils_ssid_to_utf8(ssidVariant.get_data());
                 info.signal = ap.get_strength(); // 0..100
                 info.connected = !info.hotspot;
+            }
+        } catch (e) { /* ignore */ }
+        return info;
+    }
+
+    // Snapshot of the wired (Ethernet) link: { available, connected, speed, tether }.
+    // `tether` = the "cable" is a phone sharing its connection over USB
+    // (iPhone: ipheth, Android: rndis_host), not a network cable.
+    // `connected` = an Ethernet device whose connection is fully up; `speed`
+    // is in Mb/s (0 if unknown). Changes arrive through onWifiChanged, since
+    // active-connections / state cover cable plug and unplug too.
+    getWiredInfo() {
+        let info = { available: false, connected: false, speed: 0, tether: false };
+        if (!this._nmClient) return info;
+        try {
+            for (let d of this._nmClient.get_devices()) {
+                if (d.get_device_type() !== NM.DeviceType.ETHERNET || !d.get_managed())
+                    continue;
+                info.available = true;
+                if (d.get_state() === NM.DeviceState.ACTIVATED) {
+                    info.connected = true;
+                    try { info.speed = d.get_speed(); } catch (e) { /* ignore */ }
+                    try { info.tether = ['ipheth', 'rndis_host'].includes(d.get_driver()); } catch (e) { /* ignore */ }
+                    break;
+                }
             }
         } catch (e) { /* ignore */ }
         return info;

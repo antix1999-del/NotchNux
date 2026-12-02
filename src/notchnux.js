@@ -218,7 +218,10 @@ export const NotchNux = GObject.registerClass({
         this._system.onPrivacyChanged = () => this._updatePrivacyIndicators();
         // WiFi/NM state changes (incl. NM finishing its async startup) re-render
         // the Tray tab so the WiFi row populates and stays live.
-        this._system.onWifiChanged = () => this._queueTrayCardsRefresh();
+        this._system.onWifiChanged = () => {
+            this._queueTrayCardsRefresh();
+            this._onWiredChanged();
+        };
 
         if (this._config.isFeatureEnabled('calendarSync'))
             this._initCalendarServer();

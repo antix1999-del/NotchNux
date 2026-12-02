@@ -173,6 +173,7 @@ export const FEATURE_DEFS = [
     { id: 'notchHud',          label: 'Volume & brightness in the notch', description: 'Show volume, brightness and other on-screen levels as a short alert in the notch instead of GNOME’s centre pop-up.', default: true },
     { id: 'powerAlerts',       label: 'Charging & low battery alerts', description: 'A short alert when you plug in the charger or the battery drops to 20 % and 10 %.', default: true },
     { id: 'headphoneAlerts',   label: 'Headphone alerts',     description: 'A short alert when headphones or a Bluetooth headset become the audio output.', default: true },
+    { id: 'wiredAlerts',       label: 'Network cable alerts', description: 'A short alert when a network (Ethernet) cable gets connected or disconnected.', default: true },
     { id: 'eventHeadsUp',      label: 'Event heads-up',       description: 'A heads-up in the notch 5 minutes before a calendar event starts.', default: true },
     { id: 'autoHide',          label: 'Hide when idle',       description: 'Tuck the notch into the top edge while nothing is happening. It comes back for music, timers and alerts, or when you rest the pointer at the top centre.', default: false },
     { id: 'pillStats',         label: 'Stats in the pill',    description: 'Show memory and CPU in the pill when nothing else is live. Read every 2 seconds, only while on.', default: false },

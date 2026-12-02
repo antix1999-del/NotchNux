@@ -568,6 +568,34 @@ export const LedgeFeatures = {
             color: SYS.blue, title: info.name || 'Headphones', value: 'Connected' });
     },
 
+    // NetworkManager state changed: alert when the network cable gets
+    // connected or disconnected. The first reading (NM starting up) is only
+    // remembered, so logging in with the cable in doesn't raise an alert.
+    _onWiredChanged() {
+        if (this._destroyed)
+            return;
+        let w = this._system.getWiredInfo();
+        let prev = this._wiredConnected;
+        this._wiredConnected = w.available ? w.connected : null;
+        if (w.connected)
+            this._wiredTether = w.tether;
+        if (prev === undefined || prev === null || this._wiredConnected === null || prev === this._wiredConnected)
+            return;
+        if (!this._config.isFeatureEnabled('wiredAlerts'))
+            return;
+        if (w.connected) {
+            this._wiredTether = w.tether;
+            this._pushAlert({ kind: 'network', color: SYS.green, valueColor: SYS.green,
+                icon: w.tether ? 'phone-symbolic' : 'network-wired-symbolic',
+                title: w.tether ? 'USB tethering' : 'Ethernet',
+                value: !w.tether && w.speed > 0 ? (w.speed >= 1000 ? `${w.speed / 1000} Gb/s` : `${w.speed} Mb/s`) : 'Connected' });
+        } else {
+            this._pushAlert({ kind: 'network', color: SYS.orange,
+                icon: this._wiredTether ? 'phone-symbolic' : 'network-wired-disconnected-symbolic',
+                title: this._wiredTether ? 'USB tethering' : 'Ethernet', value: 'Disconnected' });
+        }
+    },
+
     // Every minute (from the clock): anything starting in ~5 minutes?
     _checkEventHeadsUp() {
         if (!this._config.isFeatureEnabled('eventHeadsUp') || !this._calendarServerEvents?.size)

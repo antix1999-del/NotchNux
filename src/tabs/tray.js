@@ -57,6 +57,11 @@ const TrayFeatures = {
             ui.conn.wifi.update(on, on ? 'Turning on…' : 'Off');
             this._scheduleTrayReRender();
         }, () => this._openWifiScanOverlay());
+        // Shown only while a network cable is connected.
+        ui.conn.wired = this._ccRow(conn, 'Ethernet', () => {
+            this.collapse();
+            this._openControlCenter(['network']);
+        });
         ui.conn.bt = this._ccRow(conn, 'Bluetooth', () => {
             let on = !this._system.getBluetoothPowered();
             ui.conn.bt.update(on, on ? 'Turning on…' : 'Off');
@@ -182,7 +187,8 @@ const TrayFeatures = {
         let textBtn = new St.Button({ style_class: 'nn-cc-rowbtn', x_expand: true, can_focus: !!onOpen });
         let box = new St.BoxLayout({ x_expand: true });
         let texts = new St.BoxLayout({ vertical: true, x_expand: true, y_align: Clutter.ActorAlign.CENTER });
-        texts.add_child(label(name, 'nn-cc-name'));
+        let nameLabel = label(name, 'nn-cc-name');
+        texts.add_child(nameLabel);
         let sub = label('', 'nn-cc-sub');
         texts.add_child(sub);
         box.add_child(texts);
@@ -206,6 +212,10 @@ const TrayFeatures = {
             setEnabled: enabled => {
                 circle.reactive = enabled;
                 row.opacity = enabled ? 255 : 110;
+            },
+            setName: text => {
+                nameLabel.set_text(text);
+                circle.accessible_name = text;
             },
         };
         return item;
@@ -424,6 +434,15 @@ const TrayFeatures = {
             !wifi.available ? 'Unavailable' : !wifi.enabled ? 'Off'
                 : wifi.hotspot ? 'Sharing as hotspot' : wifi.connected ? (wifi.ssid ?? 'Connected') : 'Not connected',
             wifi.enabled ? 'network-wireless-signal-excellent-symbolic' : 'network-wireless-offline-symbolic');
+
+        let wired = this._system.getWiredInfo();
+        c.wired.row.visible = wired.connected;
+        if (wired.connected) {
+            c.wired.setName(wired.tether ? 'USB tethering' : 'Ethernet');
+            c.wired.update(true, !wired.tether && wired.speed > 0
+                ? `Connected · ${wired.speed >= 1000 ? `${wired.speed / 1000} Gb/s` : `${wired.speed} Mb/s`}`
+                : 'Connected', wired.tether ? 'phone-symbolic' : 'network-wired-symbolic');
+        }
 
         let btOn = this._system.getBluetoothPowered();
         let connected = this._system.getBluetoothDevices(() => this._queueTrayCardsRefresh()).filter(d => d.connected);
